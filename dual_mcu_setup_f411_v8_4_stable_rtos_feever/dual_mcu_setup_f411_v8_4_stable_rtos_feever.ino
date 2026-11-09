@@ -19,10 +19,10 @@ extern "C" void vApplicationStackOverflowHook(TaskHandle_t xTask, char *pcTaskNa
 
 // ==================== HAPTIC FEEDBACK ====================
 // hapticMotorB = left side, hapticMotorA = right side
-#define HAPTIC_MAX_PWM       150    // full intensity (0–255), capped per request
+#define HAPTIC_MAX_PWM       90    // full intensity (0–255), capped per request
 #define HAPTIC_NEAR_MM       150.0f // distance at which haptic saturates at MAX
-#define HAPTIC_FAR_MM        500.0f // distance at which haptic starts to fade in
-#define HAPTIC_MODE_PULSE    90     // gentle pulse PWM on mode change
+#define HAPTIC_FAR_MM        350.0f // distance at which haptic starts to fade in
+#define HAPTIC_MODE_PULSE    40     // gentle pulse PWM on mode change
 #define HAPTIC_MODE_PULSE_MS 300    // pulse duration
 
 // ==================== MODE SETTLE ====================
@@ -380,7 +380,7 @@ void obstacleWatchdogTask(void *pvParameters) {
     const TickType_t period = pdMS_TO_TICKS(200);
     TickType_t lastWake = xTaskGetTickCount();
 
-    const float ENTER_MM         = 200.0f;
+    const float ENTER_MM         = 150.0f;
     const float EXIT_MM          = 300.0f;
     const float AVOID_STEP_DEG   = 3.0f;
     const float TURN_DETECT_DEG  = 5.0f;
@@ -673,23 +673,129 @@ void obstacleWatchdogTask(void *pvParameters) {
 }
 
 // ==================== MANUAL CONTROLS ====================
+// void manualControlsTask(void *parameters) {
+//     const int DEADZONE = 17;
+//     const float LIN_SPEED = 0.3f;
+//     const float ANG_SPEED = 0.4f;
+
+
+//     const int CAL_SAMPLES = 50;
+//     long sumX = 0, sumY = 0;
+
+//     while(!isSystemReady()) {
+//         vTaskDelay(pdMS_TO_TICKS(20));
+//     }
+//     vTaskDelay(pdMS_TO_TICKS(1500));
+//     for (int i = 0; i < CAL_SAMPLES; i++) {
+//         sumX += analogRead(JOYSTICK_X);
+//         sumY += analogRead(JOYSTICK_Y);
+//         vTaskDelay(pdMS_TO_TICKS(5));
+//     }
+//     const int CENTER_X = (int)(sumX / CAL_SAMPLES);
+//     const int CENTER_Y = (int)(sumY / CAL_SAMPLES);
+//     Serial.printf("[MANUAL] Joystick center calibrated: X=%d Y=%d\n", CENTER_X, CENTER_Y);
+
+//     const uint32_t DBL_MIN_GAP_MS = 750;
+//     const uint32_t DBL_MAX_GAP_MS = 2000;
+//     const uint32_t SW_DEBOUNCE_MS = 50;
+
+//     bool     sw_raw = false, sw_stable = false;
+//     uint32_t sw_lastChange = 0;
+//     bool     firstPress = false;
+//     uint32_t firstPressMs = 0;
+
+//     uint32_t lastPrint = 0;
+
+//     for (;;) {
+//         int xRaw = 0, yRaw = 0;
+//         for (int i = 0; i < 3; i++) {
+//             xRaw += analogRead(JOYSTICK_X);
+//             yRaw += analogRead(JOYSTICK_Y);
+//             vTaskDelay(pdMS_TO_TICKS(2));
+//         }
+
+//         int x = xRaw / 5, y = yRaw / 5;
+//         if (abs(x - CENTER_X) < DEADZONE) x = CENTER_X;
+//         if (abs(y - CENTER_Y) < DEADZONE) y = CENTER_Y;
+
+//         int dx = x - CENTER_X, dy = y - CENTER_Y;
+//         int adx = abs(dx), ady = abs(dy);
+//         float linear = 0.0f, angular = 0.0f;
+//         // if(adx > 0 && (ady >= CENTER_Y - DEADZONE && ady <= CENTER_Y + DEADZONE))
+//         // {
+//         //     angular = (dx > 0) ? -ANG_SPEED : +ANG_SPEED;
+//         //     linear = 0.0f;
+//         // } else if (ady > 0 && (adx >= CENTER_X - DEADZONE && adx <= CENTER_X + DEADZONE)){
+//         //     linear  = (dy > 0) ? +LIN_SPEED : -LIN_SPEED;
+//         //     angular = 0.0f;
+//         // } else {
+//         //     linear = 0.0f;
+//         //     angular = 0.0f;
+//         // }
+//         if (adx >= DEADZONE || ady >= DEADZONE) {
+//             if (adx > ady){ 
+//                 angular = (dx > 0) ? -ANG_SPEED : +ANG_SPEED;
+//                 linear = 0;
+//             }
+//             else {
+//                 linear  = (dy > 0) ? +LIN_SPEED : -LIN_SPEED;
+//                 angular = 0;
+//             }
+//         }
+
+//         xSemaphoreTake(manualMutex, portMAX_DELAY);
+//         manualCmd.linear  = linear;
+//         manualCmd.angular = angular;
+//         manualCmd.active  = (linear != 0.0f) || (angular != 0.0f);
+//         xSemaphoreGive(manualMutex);
+
+//         bool rawNow = (digitalRead(SWITCH) == LOW);
+//         uint32_t now = millis();
+//         if (rawNow != sw_raw) { sw_raw = rawNow; sw_lastChange = now; }
+
+//         if ((now - sw_lastChange) >= SW_DEBOUNCE_MS && sw_stable != sw_raw) {
+//             sw_stable = sw_raw;
+//             if (sw_stable) {
+//                 if (!firstPress) {
+//                     firstPress = true;
+//                     firstPressMs = now;
+//                 } else {
+//                     uint32_t gap = now - firstPressMs;
+//                     if (gap >= DBL_MIN_GAP_MS && gap <= DBL_MAX_GAP_MS) {
+//                         modeSwitchPending = true;
+//                         firstPress = false;
+//                         Serial.printf("[MANUAL] double-tap (gap=%lums)\n", (unsigned long)gap);
+//                     } else if (gap > DBL_MAX_GAP_MS) {
+//                         firstPressMs = now;
+//                     }
+//                 }
+//             }
+//         }
+
+//         if (now - lastPrint >= 1500) {
+//             lastPrint = now;
+//             Serial.printf("[MANUAL] x=%4d y=%4d | lin=%+5.2f ang=%+5.2f | mode=%d\n",
+//                           x, y, linear, angular, (int)currentMode);
+//         }
+//         vTaskDelay(pdMS_TO_TICKS(20));
+//     }
+// }
+
 void manualControlsTask(void *parameters) {
     pinMode(JOYSTICK_X, INPUT_ANALOG);
     pinMode(JOYSTICK_Y, INPUT_ANALOG);
     pinMode(SWITCH, INPUT_PULLUP);
     analogReadResolution(10);
 
-    const int DEADZONE = 17;
-    const float LIN_SPEED = 0.3f;
-    const float ANG_SPEED = 0.4f;
+    const int DEADZONE = 30;
 
+    // Fixed velocities per tilt direction
+    const float LIN_SPEED = 0.3f;   // m/s   (forward / backward)
+    const float ANG_SPEED = 0.4f;   // rad/s (left / right)
 
-    const int CAL_SAMPLES = 50;
+    // -------- Auto-calibrate joystick center --------
+    const int CAL_SAMPLES = 30;
     long sumX = 0, sumY = 0;
-
-    while(!isSystemReady()) {
-        vTaskDelay(pdMS_TO_TICKS(20));
-    }
     for (int i = 0; i < CAL_SAMPLES; i++) {
         sumX += analogRead(JOYSTICK_X);
         sumY += analogRead(JOYSTICK_Y);
@@ -697,53 +803,41 @@ void manualControlsTask(void *parameters) {
     }
     const int CENTER_X = (int)(sumX / CAL_SAMPLES);
     const int CENTER_Y = (int)(sumY / CAL_SAMPLES);
-    Serial.printf("[MANUAL] Joystick center calibrated: X=%d Y=%d\n", CENTER_X, CENTER_Y);
 
-    const uint32_t DBL_MIN_GAP_MS = 750;
-    const uint32_t DBL_MAX_GAP_MS = 2000;
-    const uint32_t SW_DEBOUNCE_MS = 50;
-
-    bool     sw_raw = false, sw_stable = false;
-    uint32_t sw_lastChange = 0;
-    bool     firstPress = false;
-    uint32_t firstPressMs = 0;
+    Serial.printf("[MANUAL] Joystick center calibrated: X=%d Y=%d\n",
+                  CENTER_X, CENTER_Y);
 
     uint32_t lastPrint = 0;
+    const uint32_t PRINT_PERIOD_MS = 1500;
 
     for (;;) {
         int xRaw = 0, yRaw = 0;
-        for (int i = 0; i < 3; i++) {
+        for (int i = 0; i < 5; i++) {
             xRaw += analogRead(JOYSTICK_X);
             yRaw += analogRead(JOYSTICK_Y);
             vTaskDelay(pdMS_TO_TICKS(2));
         }
+        int x = xRaw / 5;
+        int y = yRaw / 5;
 
-        int x = xRaw / 5, y = yRaw / 5;
         if (abs(x - CENTER_X) < DEADZONE) x = CENTER_X;
         if (abs(y - CENTER_Y) < DEADZONE) y = CENTER_Y;
 
-        int dx = x - CENTER_X, dy = y - CENTER_Y;
-        int adx = abs(dx), ady = abs(dy);
-        float linear = 0.0f, angular = 0.0f;
-        // if(adx > 0 && (ady >= CENTER_Y - DEADZONE && ady <= CENTER_Y + DEADZONE))
-        // {
-        //     angular = (dx > 0) ? -ANG_SPEED : +ANG_SPEED;
-        //     linear = 0.0f;
-        // } else if (ady > 0 && (adx >= CENTER_X - DEADZONE && adx <= CENTER_X + DEADZONE)){
-        //     linear  = (dy > 0) ? +LIN_SPEED : -LIN_SPEED;
-        //     angular = 0.0f;
-        // } else {
-        //     linear = 0.0f;
-        //     angular = 0.0f;
-        // }
+        int dx  = x - CENTER_X;
+        int dy  = y - CENTER_Y;
+        int adx = abs(dx);
+        int ady = abs(dy);
+
+        float linear  = 0.0f;
+        float angular = 0.0f;
+
         if (adx >= DEADZONE || ady >= DEADZONE) {
-            if (adx > ady){ 
+            if (adx > ady) {
+                // ---- Horizontal tilt: constant angular velocity ----
                 angular = (dx > 0) ? -ANG_SPEED : +ANG_SPEED;
-                linear = 0;
-            }
-            else {
+            } else {
+                // ---- Vertical tilt: constant linear velocity ----
                 linear  = (dy > 0) ? +LIN_SPEED : -LIN_SPEED;
-                angular = 0;
             }
         }
 
@@ -753,34 +847,13 @@ void manualControlsTask(void *parameters) {
         manualCmd.active  = (linear != 0.0f) || (angular != 0.0f);
         xSemaphoreGive(manualMutex);
 
-        bool rawNow = (digitalRead(SWITCH) == LOW);
         uint32_t now = millis();
-        if (rawNow != sw_raw) { sw_raw = rawNow; sw_lastChange = now; }
-
-        if ((now - sw_lastChange) >= SW_DEBOUNCE_MS && sw_stable != sw_raw) {
-            sw_stable = sw_raw;
-            if (sw_stable) {
-                if (!firstPress) {
-                    firstPress = true;
-                    firstPressMs = now;
-                } else {
-                    uint32_t gap = now - firstPressMs;
-                    if (gap >= DBL_MIN_GAP_MS && gap <= DBL_MAX_GAP_MS) {
-                        modeSwitchPending = true;
-                        firstPress = false;
-                        Serial.printf("[MANUAL] double-tap (gap=%lums)\n", (unsigned long)gap);
-                    } else if (gap > DBL_MAX_GAP_MS) {
-                        firstPressMs = now;
-                    }
-                }
-            }
-        }
-
-        if (now - lastPrint >= 1500) {
+        if (now - lastPrint >= PRINT_PERIOD_MS) {
             lastPrint = now;
-            Serial.printf("[MANUAL] x=%4d y=%4d | lin=%+5.2f ang=%+5.2f | mode=%d\n",
-                          x, y, linear, angular, (int)currentMode);
+            Serial.printf("[MANUAL] x=%4d y=%4d (adx=%3d ady=%3d) | lin=%+5.2f ang=%+5.2f | active=%d\n",
+                          x, y, adx, ady, linear, angular, manualCmd.active ? 1 : 0);
         }
+
         vTaskDelay(pdMS_TO_TICKS(20));
     }
 }
@@ -1066,7 +1139,7 @@ void ahrsCalibrationTask(void *pvParameters) {
 
     while (BATTERY_VOLTAGE < 9.0f) {
         vTaskDelay(pdMS_TO_TICKS(100));
-        Serial.printf("[CAL] Waiting for battery > 9V (%.2f V)\n", BATTERY_VOLTAGE);
+        // Serial.printf("[CAL] Waiting for battery > 9V (%.2f V)\n", BATTERY_VOLTAGE);
     }
 
     Serial.println("[CAL] IMU calibration (keep still)...");
@@ -1237,6 +1310,7 @@ bool initAllHardware(uint8_t* errorCode) {
     pinMode(JOYSTICK_Y, INPUT_ANALOG);
     pinMode(JOYSTICK_X, INPUT_ANALOG);
     pinMode(SWITCH, INPUT_PULLUP);
+    analogReadResolution(10);
 
     pinMode(hapticMotorA, OUTPUT);
     pinMode(hapticMotorB, OUTPUT);
